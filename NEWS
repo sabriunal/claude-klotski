@@ -13,6 +13,11 @@ Unofficial GTK 4 port, with a new application ID
 - Render the board with GtkSnapshot; play with a drag gesture, which also
   works on touchscreens; fast drags no longer skip cells; grab cursors
 - Scores use the GTK 4 libgnome-games-support, bundled as a subproject
+- Help (F1) opens a "How to Play" dialog in the window: the help: URI only
+  opens with Yelp, which cannot read the help of a Flatpak on other
+  desktops, and the online help is gone
+- Fix a crash at start in Turkish: score keys are lowercased with
+  ascii_down ()
 - Window size is saved through GSettings bindings
 - New scalable and symbolic application icons
 

@@ -476,7 +476,8 @@ private class KlotskiWindow : Adw.ApplicationWindow
 
     private static string normalize_map_name (string name)
     {
-        return name.down ().replace (" ", "-");
+        /* ascii_down (), not down (): in Turkish, “I” would become a dotless “ı” */
+        return name.ascii_down ().replace (" ", "-");
     }
 
     class construct
@@ -935,17 +936,10 @@ private class KlotskiWindow : Adw.ApplicationWindow
 
     private void help_cb ()
     {
-        UriLauncher launcher = new UriLauncher ("help:claude-klotski");
-        launcher.launch.begin (this, null, (obj, res) => {
-                try
-                {
-                    launcher.launch.end (res);
-                }
-                catch (Error e)
-                {
-                    warning ("Failed to show help: %s", e.message);
-                }
-            });
+        /* the help: URI only opens with Yelp, which cannot see the help of a Flatpak from other desktops; show it in the window */
+        Builder builder = new Builder.from_resource ("/io/github/sabriunal/claude-klotski/ui/help-dialog.ui");
+        Adw.Dialog dialog = (Adw.Dialog) builder.get_object ("help_dialog");
+        dialog.present (this);
     }
 
     private void about_cb ()

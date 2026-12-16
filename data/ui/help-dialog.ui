@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+   This file is part of GNOME Klotski.
+
+   GNOME Klotski is free software: you can redistribute it and/or modify
+   it under the terms of the GNU General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   GNOME Klotski is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License along
+   with GNOME Klotski.  If not, see <https://www.gnu.org/licenses/>.
+-->
+<interface domain="claude-klotski">
+  <requires lib="libadwaita" version="1.8"/>
+  <object class="AdwDialog" id="help_dialog">
+    <!-- Translators: title of the Help dialog -->
+    <property name="title" translatable="yes">How to Play</property>
+    <property name="content-width">480</property>
+    <property name="content-height">560</property>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar"/>
+        </child>
+        <property name="content">
+          <object class="AdwPreferencesPage">
+            <child>
+              <object class="AdwPreferencesGroup">
+                <!-- Translators: title of a section of the Help dialog -->
+                <property name="title" translatable="yes">Objective</property>
+                <!-- Translators: text of the "Objective" section of the Help dialog -->
+                <property name="description" translatable="yes">Move the patterned block to the area bordered by green markers, in as few moves as possible. Other blocks are in its way: slide them aside to clear its path.</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <!-- Translators: title of a section of the Help dialog -->
+                <property name="title" translatable="yes">Moving Blocks</property>
+                <!-- Translators: text of the "Moving Blocks" section of the Help dialog -->
+                <property name="description" translatable="yes">Press on a block and drag it to its new location, with the mouse or a finger. You cannot move the walls of the board, nor move a block onto another one. Only the patterned block can go through the green blocks of the exit.</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <!-- Translators: title of a section of the Help dialog -->
+                <property name="title" translatable="yes">Counting Moves</property>
+                <!-- Translators: text of the "Counting Moves" section of the Help dialog -->
+                <property name="description" translatable="yes">Moving the same block several times in a row counts as a single move, and moving it back where it was cancels that move. The moves counter in the header bar also lets you start the puzzle over.</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <!-- Translators: title of a section of the Help dialog -->
+                <property name="title" translatable="yes">Choosing a Puzzle</property>
+                <!-- Translators: text of the "Choosing a Puzzle" section of the Help dialog -->
+                <property name="description" translatable="yes">Change Puzzle shows the puzzles in three packs of growing difficulty: Huarong Trail, Challenge Pack and Skill Pack. Solved puzzles are marked with a check.</property>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <!-- Translators: title of a section of the Help dialog -->
+                <property name="title" translatable="yes">Scores</property>
+                <!-- Translators: text of the "Scores" section of the Help dialog -->
+                <property name="description" translatable="yes">The fewest moves for each puzzle are kept in the Scores dialog, from the main menu.</property>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </object>
+</interface>
