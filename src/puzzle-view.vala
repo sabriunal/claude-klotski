@@ -17,7 +17,7 @@
    with GNOME Klotski.  If not, see <https://www.gnu.org/licenses/>.
 */
 
-private class PuzzleView : Gtk.DrawingArea
+private class PuzzleView : Gtk.Widget
 {
     private const int SPACE_OFFSET = 4;
     private const int SPACE_PADDING = 5;
@@ -27,6 +27,7 @@ private class PuzzleView : Gtk.DrawingArea
     private const int THEME_TILE_SIZE = 34;
 
     private int render_size = 0;
+    private int render_scale = 0;
 
     private uint8 piece_x = 0;
     private uint8 piece_y = 0;
@@ -36,7 +37,7 @@ private class PuzzleView : Gtk.DrawingArea
     private char piece_id
     {
         get { return _piece_id; }
-        set { _piece_id = value; queue_draw (); }
+        set { _piece_id = value; queue_draw (); update_cursor (); }
     }
 
     private char last_piece_id = '\0';
@@ -44,10 +45,8 @@ private class PuzzleView : Gtk.DrawingArea
     private double kx = 0;
     private double ky = 0;
 
-    private bool tiles_handle_init_done = false;
     private Rsvg.Handle tiles_handle;
-    private File image_file;
-    private Cairo.Surface surface;
+    private Cairo.ImageSurface? surface = null;
 
     private bool puzzle_init_done = false;
     private Puzzle _puzzle;
@@ -57,7 +56,7 @@ private class PuzzleView : Gtk.DrawingArea
         internal set
         {
             if (puzzle_init_done)
-                SignalHandler.disconnect_by_func (_puzzle, null, this);
+                SignalHandler.disconnect_by_func (_puzzle, (void*) queue_draw, this);
             _puzzle = value;
             _puzzle.changed.connect (queue_draw);
             puzzle_init_done = true;
@@ -70,18 +69,18 @@ private class PuzzleView : Gtk.DrawingArea
         }
     }
 
-    Gtk.StyleContext style_context;
+    class construct
+    {
+        set_css_name ("puzzleview");
+    }
+
     construct
     {
         init_mouse ();
 
-        style_context = get_style_context ();
-
-        set_size_request (250, 250);    // probably too small, but window requests 600x400 anyway
-        set_events (Gdk.EventMask.EXPOSURE_MASK         |
-                    Gdk.EventMask.BUTTON_PRESS_MASK     |
-                    Gdk.EventMask.POINTER_MOTION_MASK   |
-                    Gdk.EventMask.BUTTON_RELEASE_MASK   );
+        set_size_request (250, 250);    // probably too small, but window requests more anyway
+        focusable = true;
+        overflow = Gtk.Overflow.HIDDEN;
 
         load_image ();
     }
@@ -90,17 +89,17 @@ private class PuzzleView : Gtk.DrawingArea
     {
         get
         {
-            int s = int.min ((get_allocated_width () - SPACE_PADDING) / puzzle.width, (get_allocated_height () - SPACE_PADDING) / puzzle.height);
+            int s = int.min ((get_width () - SPACE_PADDING) / puzzle.width, (get_height () - SPACE_PADDING) / puzzle.height);
             /* SVG theme renders best when tile size is multiple of 2 */
             if (s % 2 != 0)
                 s--;
-            return s;
+            return int.max (s, 2);
         }
     }
 
     private void load_image ()
     {
-        image_file = File.new_for_uri ("resource:///org/gnome/Klotski/ui/assets.svg");
+        File image_file = File.new_for_uri ("resource:///io/github/sabriunal/claude-klotski/assets.svg");
 
         try
         {
@@ -108,61 +107,63 @@ private class PuzzleView : Gtk.DrawingArea
         }
         catch (Error e)
         {
-         /* Gtk.MessageDialog dialog = new Gtk.MessageDialog (window,
-                                                              Gtk.DialogFlags.MODAL,
-                                                              Gtk.MessageType.ERROR,
-                                                              Gtk.ButtonsType.OK,
-                                                              _("Could not find the image:\n%s\n\nPlease check that Klotski is installed correctly."),
-                                                              e.message);
-            dialog.run (); */
             stderr.printf ("%s %s\n", "Error in puzzle-view.vala load image:", e.message);
             Posix.exit (Posix.EXIT_FAILURE);
         }
-        tiles_handle_init_done = true;
     }
 
-    protected override bool draw (Cairo.Context cr)
+    private void update_surface ()
     {
-        if (tile_size != render_size)
+        int scale = get_scale_factor ();
+        if (tile_size == render_size && scale == render_scale && surface != null)
+            return;
+
+        int height = tile_size * 2;
+        int width = tile_size * THEME_TILE_SEGMENTS;
+
+        Cairo.ImageSurface new_surface = new Cairo.ImageSurface (Cairo.Format.ARGB32, width * scale, height * scale);
+        new_surface.set_device_scale (scale, scale);
+        Cairo.Context c = new Cairo.Context (new_surface);
+
+        try
         {
-            if (tiles_handle_init_done)
-            {
-                int height = tile_size * 2;
-                int width = tile_size * THEME_TILE_SEGMENTS;
-
-                surface = new Cairo.Surface.similar (cr.get_target (), Cairo.Content.COLOR_ALPHA, width, height);
-                Cairo.Context c = new Cairo.Context (surface);
-
-                /* calc scale factor */
-                double sfw = (double) width / 918.0;
-                double sfh = (double) height / 68.0;
-
-                c.scale (sfw, sfh);
-
-                tiles_handle.render_cairo (c);
-            }
-            render_size = tile_size;
+            tiles_handle.render_document (c, Rsvg.Rectangle () { x = 0, y = 0, width = width, height = height });
+        }
+        catch (Error e)
+        {
+            warning ("Failed to render the tiles: %s", e.message);
         }
 
-        style_context.save ();
-        style_context.set_state (Gtk.StateFlags.NORMAL);
-        Gdk.RGBA fg = style_context.get_color (Gtk.StateFlags.NORMAL);
-        Gdk.RGBA bg = style_context.get_background_color (Gtk.StateFlags.NORMAL);
-        style_context.restore ();
+        surface = new_surface;
+        render_size = tile_size;
+        render_scale = scale;
+    }
 
-        Gdk.cairo_set_source_rgba (cr, bg);
-        cr.paint ();
+    protected override void snapshot (Gtk.Snapshot snapshot)
+    {
+        if (!puzzle_init_done)
+            return;
 
-        int width = this.get_allocated_width ();
-        int height = this.get_allocated_height ();
+        int width = get_width ();
+        int height = get_height ();
+        if (width <= 0 || height <= 0)
+            return;
+
+        update_surface ();
+
+        Graphene.Rect bounds = Graphene.Rect ();
+        bounds.init (0, 0, width, height);
+        Cairo.Context cr = snapshot.append_cairo (bounds);
+
+        Gdk.RGBA fg = get_color ();
 
         Gdk.cairo_set_source_rgba (cr, fg);
         cr.set_line_width (1.0);
 
         double kwidth  = puzzle.width  * tile_size + SPACE_PADDING - 2.0;
         double kheight = puzzle.height * tile_size + SPACE_PADDING - 2.0;
-        kx = (width  - kwidth)  / 2.0;
-        ky = (height - kheight) / 2.0;
+        kx = Math.floor ((width  - kwidth)  / 2.0) + 0.5;
+        ky = Math.floor ((height - kheight) / 2.0) + 0.5;
 
         cr.rectangle (kx, ky, kwidth, kheight);
         cr.stroke ();
@@ -174,13 +175,11 @@ private class PuzzleView : Gtk.DrawingArea
 
                 if (piece_id == puzzle.get_piece_id (puzzle.map, x, y))
                 {
-                    Gdk.cairo_set_source_rgba (cr, {1.0, 1.0, 1.0, 0.2});
+                    Gdk.cairo_set_source_rgba (cr, {1.0f, 1.0f, 1.0f, 0.2f});
                     cr.rectangle (x*tile_size + kx, y*tile_size + ky, tile_size, tile_size);
                     cr.fill ();
                 }
             }
-
-        return false;
     }
 
     private void draw_square (Cairo.Context cr, uint8 x, uint8 y, double kx, double ky)
@@ -191,20 +190,13 @@ private class PuzzleView : Gtk.DrawingArea
         rect.width = tile_size;
         rect.height = tile_size;
 
-        style_context.save ();
-        style_context.set_state (Gtk.StateFlags.NORMAL);
-        Gdk.RGBA bg = style_context.get_background_color (Gtk.StateFlags.NORMAL);
-        style_context.restore ();
-
-        Gdk.cairo_rectangle (cr, rect);
-        Gdk.cairo_set_source_rgba (cr, bg);
-
-        cr.fill ();
+        if (surface == null)
+            return;
 
         if (puzzle.get_piece_id (puzzle.map, x, y) != ' ')
         {
             Gdk.cairo_rectangle (cr, rect);
-            cr.set_source_surface (surface, rect.x - puzzle.get_piece_nr (x, y) * tile_size, rect.y - tile_size / 2);
+            cr.set_source_surface ((!) surface, rect.x - puzzle.get_piece_nr (x, y) * tile_size, rect.y - tile_size / 2);
             cr.fill ();
         }
 
@@ -220,7 +212,7 @@ private class PuzzleView : Gtk.DrawingArea
             cr.rectangle (rect.x + overlay_offset, rect.y + overlay_offset,
                           overlay_size, overlay_size);
 
-            cr.set_source_surface (surface, rect.x - tile_value * tile_size, rect.y - tile_size / 2);
+            cr.set_source_surface ((!) surface, rect.x - tile_value * tile_size, rect.y - tile_size / 2);
             cr.fill ();
         }
     }
@@ -229,60 +221,107 @@ private class PuzzleView : Gtk.DrawingArea
     * * mouse user actions
     \*/
 
-    private Gtk.EventControllerMotion motion_controller;    // for keeping in memory
-    private Gtk.GestureMultiPress click_controller;         // for keeping in memory
+    private double drag_start_x = 0.0;
+    private double drag_start_y = 0.0;
+    private double hover_x = -1.0;
+    private double hover_y = -1.0;
 
     private void init_mouse ()  // called on construct
     {
-        motion_controller = new Gtk.EventControllerMotion (this);
-        motion_controller.motion.connect (on_motion);
+        Gtk.EventControllerMotion motion_controller = new Gtk.EventControllerMotion ();
+        motion_controller.motion.connect ((x, y) => {
+                hover_x = x;
+                hover_y = y;
+                on_motion (x, y);
+                update_cursor ();
+            });
+        motion_controller.leave.connect (() => {
+                hover_x = -1.0;
+                hover_y = -1.0;
+                update_cursor ();
+            });
+        add_controller (motion_controller);
 
-        click_controller = new Gtk.GestureMultiPress (this);    // only targets Gdk.BUTTON_PRIMARY
-        click_controller.pressed.connect (on_click);
-        click_controller.released.connect (on_release);
+        /* press and release; drag updates also feed the motion, for touchscreens */
+        Gtk.GestureDrag drag_controller = new Gtk.GestureDrag ();
+        drag_controller.button = Gdk.BUTTON_PRIMARY;
+        drag_controller.drag_begin.connect ((x, y) => {
+                drag_start_x = x;
+                drag_start_y = y;
+                on_click (x, y);
+            });
+        drag_controller.drag_update.connect ((offset_x, offset_y) => {
+                on_motion (drag_start_x + offset_x, drag_start_y + offset_y);
+            });
+        drag_controller.drag_end.connect ((offset_x, offset_y) => {
+                on_release ();
+            });
+        add_controller (drag_controller);
     }
 
-    private static inline void on_click (Gtk.GestureMultiPress _click_controller, int n_press, double event_x, double event_y)
+    private bool get_cell (double event_x, double event_y, out int cell_x, out int cell_y)
     {
-        PuzzleView _this = (PuzzleView) _click_controller.get_widget ();
-        if (_this.puzzle.game_over ())
-            return;
+        cell_x = (int) Math.floor ((event_x - kx) / tile_size);
+        cell_y = (int) Math.floor ((event_y - ky) / tile_size);
+        return cell_x >= 0 && cell_x < (int) puzzle.width
+            && cell_y >= 0 && cell_y < (int) puzzle.height;
+    }
 
-        int new_piece_x = (int) (event_x - _this.kx) / _this.tile_size;
-        int new_piece_y = (int) (event_y - _this.ky) / _this.tile_size;
-        if (new_piece_x < 0 || new_piece_x >= (int) _this.puzzle.width
-         || new_piece_y < 0 || new_piece_y >= (int) _this.puzzle.height)
+    private void update_cursor ()
+    {
+        if (!puzzle_init_done)
             return;
-        _this.piece_x = (uint8) new_piece_x;
-        _this.piece_y = (uint8) new_piece_y;
-        char new_piece_id = _this.puzzle.get_piece_id (_this.puzzle.map, _this.piece_x, _this.piece_y);
-
-        bool already_moving = _this.piece_id != '\0';
-        if (already_moving && _this.piece_unmoved)
+        string? cursor_name = null;
+        if (piece_id != '\0')
+            cursor_name = "grabbing";
+        else if (!puzzle.game_over () && hover_x >= 0.0)
         {
-            _this.piece_id = '\0';
+            int x, y;
+            if (get_cell (hover_x, hover_y, out x, out y)
+             && puzzle.can_be_moved (puzzle.get_piece_id (puzzle.map, (uint8) x, (uint8) y)))
+                cursor_name = "grab";
+        }
+        set_cursor_from_name (cursor_name);
+    }
+
+    internal void on_click (double event_x, double event_y)
+    {
+        grab_focus ();
+        if (puzzle.game_over ())
+            return;
+
+        int new_piece_x, new_piece_y;
+        if (!get_cell (event_x, event_y, out new_piece_x, out new_piece_y))
+            return;
+        piece_x = (uint8) new_piece_x;
+        piece_y = (uint8) new_piece_y;
+        char new_piece_id = puzzle.get_piece_id (puzzle.map, piece_x, piece_y);
+
+        bool already_moving = piece_id != '\0';
+        if (already_moving && piece_unmoved)
+        {
+            piece_id = '\0';
             return;
         }
-        if (Puzzle.is_static_tile (new_piece_id) || new_piece_id == _this.piece_id)
+        if (Puzzle.is_static_tile (new_piece_id) || new_piece_id == piece_id)
             return;
 
         if (already_moving)
         {
-            _this.validate_move ();
-            if (!_this.puzzle.can_be_moved (new_piece_id))
+            validate_move ();
+            if (!puzzle.can_be_moved (new_piece_id))
                 return;
         }
 
-        _this.piece_unmoved = true;
-        _this.piece_id = new_piece_id;
-        _this.puzzle.move_map = _this.puzzle.map;
+        piece_unmoved = true;
+        piece_id = new_piece_id;
+        puzzle.move_map = puzzle.map;
     }
 
-    private static inline void on_release (Gtk.GestureMultiPress _click_controller, int n_press, double event_x, double event_y)
+    internal void on_release ()
     {
-        PuzzleView _this = (PuzzleView) _click_controller.get_widget ();
-        if (_this.piece_id != '\0')
-            _this.validate_move ();
+        if (piece_id != '\0')
+            validate_move ();
     }
 
     private void validate_move ()
@@ -314,22 +353,32 @@ private class PuzzleView : Gtk.DrawingArea
         piece_id = '\0';
     }
 
-    private static inline void on_motion (Gtk.EventControllerMotion _motion_controller, double event_x, double event_y)
+    internal void on_motion (double event_x, double event_y)
     {
-        PuzzleView _this = (PuzzleView) _motion_controller.get_widget ();
-        if (_this.piece_id != '\0')
+        if (piece_id == '\0')
+            return;
+
+        int new_piece_x = (int) Math.floor ((event_x - kx) / tile_size);
+        int new_piece_y = (int) Math.floor ((event_y - ky) / tile_size);
+        if (new_piece_x < 0 || new_piece_x >= (int) puzzle.width
+         || new_piece_y < 0 || new_piece_y >= (int) puzzle.height)
+            return;
+
+        /* a fast pointer can skip cells; move the piece one cell at a time towards the pointer */
+        while (new_piece_x != piece_x || new_piece_y != piece_y)
         {
-            int new_piece_x = (int) (event_x - _this.kx) / _this.tile_size;
-            int new_piece_y = (int) (event_y - _this.ky) / _this.tile_size;
-            if (event_x < 0 || new_piece_x > (int) _this.puzzle.width
-             || event_y < 0 || new_piece_y > (int) _this.puzzle.height)
-                return;
-            if (_this.puzzle.move_piece (_this.piece_id, _this.piece_x, _this.piece_y, (uint8) new_piece_x, (uint8) new_piece_y))
-            {
-                _this.piece_unmoved = false;
-                _this.piece_x = (uint8) new_piece_x;
-                _this.piece_y = (uint8) new_piece_y;
-            }
+            int step_x = piece_x, step_y = piece_y;
+            if (new_piece_x != piece_x)
+                step_x += new_piece_x > piece_x ? 1 : -1;
+            else
+                step_y += new_piece_y > piece_y ? 1 : -1;
+
+            if (!puzzle.move_piece (piece_id, piece_x, piece_y, (uint8) step_x, (uint8) step_y))
+                break;
+
+            piece_unmoved = false;
+            piece_x = (uint8) step_x;
+            piece_y = (uint8) step_y;
         }
     }
 }

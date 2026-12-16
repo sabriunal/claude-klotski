@@ -1,7 +1,4 @@
-resource_files = files ('@0@.gresource.xml'.format('klotski'))
-resources = gnome.compile_resources ('klotski', resource_files)
-
-executable(meson.project_name(),[
+executable(meson.project_name(), [
         'config.vapi',
         'gnome-klotski.vala',
         'klotski-window.vala',
@@ -10,19 +7,21 @@ executable(meson.project_name(),[
      ] + resources,
     install: true,
     c_args: [
-        '-include', 'config.h'
+        '-include', 'config.h',
+        '-w'
     ],
     vala_args: [
         '--gresources', resource_files,
-        '--target-glib', '2.44',
-        '--enable-experimental-non-null',
-        '--vapidir', join_paths(meson.current_source_dir(), 'vapi')
+        '--enable-experimental-non-null'
     ],
     dependencies: [
+        adw_dependency,
         gee_dependency,
+        gio_dependency,
         glib_dependency,
-        gnome_games_support_dependency,
         gtk_dependency,
+        libgnome_games_support_dependency,
+        libm_dependency,
         posix_dependency,
         rsvg_dependency
     ]

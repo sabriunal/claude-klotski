@@ -1,0 +1,270 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+   This file is part of GNOME Klotski.
+
+   GNOME Klotski is free software: you can redistribute it and/or modify
+   it under the terms of the GNU General Public License as published by
+   the Free Software Foundation, either version 3 of the License, or
+   (at your option) any later version.
+
+   GNOME Klotski is distributed in the hope that it will be useful,
+   but WITHOUT ANY WARRANTY; without even the implied warranty of
+   MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+   GNU General Public License for more details.
+
+   You should have received a copy of the GNU General Public License along
+   with GNOME Klotski.  If not, see <https://www.gnu.org/licenses/>.
+-->
+<interface domain="claude-klotski">
+  <requires lib="gtk" version="4.20"/>
+  <requires lib="libadwaita" version="1.8"/>
+  <menu id="main-menu">
+    <section>
+      <item>
+        <!-- Translators: label of an entry in the Hamburger menu (with a mnemonic that appears pressing Alt); opens the Scores dialog -->
+        <attribute name="label" translatable="yes">_Scores</attribute>
+        <attribute name="action">win.show-scores</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <!-- Translators: label of an entry in the Hamburger menu (with a mnemonic that appears pressing Alt); opens the Keyboard Shortcuts dialog -->
+        <attribute name="label" translatable="yes">_Keyboard Shortcuts</attribute>
+        <attribute name="action">app.shortcuts</attribute>
+      </item>
+      <item>
+        <!-- Translators: label of an entry in the Hamburger menu (with a mnemonic that appears pressing Alt); opens the help of the application -->
+        <attribute name="label" translatable="yes">_Help</attribute>
+        <attribute name="action">win.help</attribute>
+      </item>
+      <item>
+        <!-- Translators: label of an entry in the Hamburger menu (with a mnemonic that appears pressing Alt); opens the About dialog -->
+        <attribute name="label" translatable="yes">_About Klotski</attribute>
+        <attribute name="action">win.about</attribute>
+      </item>
+    </section>
+  </menu>
+  <menu id="game-menu">
+    <section>
+      <item>
+        <!-- Translators: label of an entry in the game menu (with a mnemonic that appears pressing Alt); allows to directly restart the current puzzle -->
+        <attribute name="label" translatable="yes">_Start Over</attribute>
+        <attribute name="action">win.start-game</attribute>
+      </item>
+    </section>
+  </menu>
+  <object class="GtkPopover" id="puzzles_popover">
+    <property name="name">puzzles-popover</property>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">6</property>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkButton">
+                <property name="icon-name">go-previous-symbolic</property>
+                <property name="action-name">win.prev-pack</property>
+                <property name="tooltip-text" translatable="yes" context="shortcut window">Previous puzzles group</property>
+                <style><class name="flat"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStack" id="stack_packs">
+                <property name="hexpand">True</property>
+                <property name="transition-type">crossfade</property>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">huarong</property>
+                    <property name="child">
+                      <object class="GtkLabel">
+                        <!-- Translators: name of a levels pack, as seen in the Change Puzzle popover; contains classical levels -->
+                        <property name="label" translatable="yes">Huarong Trail</property>
+                        <style><class name="heading"/></style>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">challenge</property>
+                    <property name="child">
+                      <object class="GtkLabel">
+                        <!-- Translators: name of a levels pack, as seen in the Change Puzzle popover; contains medium-difficulty levels -->
+                        <property name="label" translatable="yes">Challenge Pack</property>
+                        <style><class name="heading"/></style>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">skill</property>
+                    <property name="child">
+                      <object class="GtkLabel">
+                        <!-- Translators: name of a levels pack, as seen in the Change Puzzle popover; contains hardest levels -->
+                        <property name="label" translatable="yes">Skill Pack</property>
+                        <style><class name="heading"/></style>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton">
+                <property name="icon-name">go-next-symbolic</property>
+                <property name="action-name">win.next-pack</property>
+                <property name="tooltip-text" translatable="yes" context="shortcut window">Next puzzles group</property>
+                <style><class name="flat"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkStack" id="stack_puzzles">
+            <property name="hhomogeneous">True</property>
+            <property name="vhomogeneous">True</property>
+            <property name="transition-type">slide-left-right</property>
+            <property name="height-request">300</property>
+            <property name="width-request">240</property>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">huarong</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow">
+                    <property name="hscrollbar-policy">never</property>
+                    <child>
+                      <object class="GtkListBox" id="listbox_huarong">
+                        <style><class name="navigation-sidebar"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">challenge</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow">
+                    <property name="hscrollbar-policy">never</property>
+                    <child>
+                      <object class="GtkListBox" id="listbox_challenge">
+                        <style><class name="navigation-sidebar"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">skill</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow">
+                    <property name="hscrollbar-policy">never</property>
+                    <child>
+                      <object class="GtkListBox" id="listbox_skill">
+                        <style><class name="navigation-sidebar"/></style>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">horizontal</property>
+            <property name="homogeneous">True</property>
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkButton">
+                <!-- Translators: in the Change Puzzle popover, label of the button for playing the previous level -->
+                <property name="label" translatable="yes">Previous</property>
+                <property name="action-name">win.prev-puzzle</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton">
+                <!-- Translators: in the Change Puzzle popover, label of the button for playing the next level -->
+                <property name="label" translatable="yes">Next</property>
+                <property name="action-name">win.next-puzzle</property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </child>
+  </object>
+  <template class="KlotskiWindow" parent="AdwApplicationWindow">
+    <property name="title" translatable="yes">Klotski</property>
+    <property name="width-request">360</property>
+    <property name="height-request">294</property>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 500sp</condition>
+        <setter object="puzzles_button_content" property="label"></setter>
+      </object>
+    </child>
+    <property name="content">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar">
+            <child type="start">
+              <object class="GtkMenuButton" id="puzzles_menubutton">
+                <property name="always-show-arrow">True</property>
+                <!-- Translators: tooltip text of the Change Puzzle menubutton, in the headerbar -->
+                <property name="tooltip-text" translatable="yes">Choose an other puzzle</property>
+                <property name="popover">puzzles_popover</property>
+                <property name="child">
+                  <object class="AdwButtonContent" id="puzzles_button_content">
+                    <property name="icon-name">view-list-symbolic</property>
+                    <property name="use-underline">True</property>
+                    <!-- Translators: in the headerbar, button that allows via a popover to select a different puzzle (with a mnemonic that appears pressing Alt) -->
+                    <property name="label" translatable="yes">_Change Puzzle</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <property name="title-widget">
+              <object class="AdwWindowTitle" id="window_title">
+                <property name="title" translatable="yes">Klotski</property>
+              </object>
+            </property>
+            <child type="end">
+              <object class="GtkMenuButton" id="main_menubutton">
+                <property name="icon-name">open-menu-symbolic</property>
+                <property name="primary">True</property>
+                <property name="menu-model">main-menu</property>
+                <!-- Translators: tooltip text of the main menu button, in the headerbar -->
+                <property name="tooltip-text" translatable="yes">Main Menu</property>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkMenuButton" id="game_menubutton">
+                <property name="label">0</property>
+                <!-- Translators: tooltip text of the Start Over button, in the headerbar -->
+                <property name="tooltip-text" translatable="yes">Moves counter</property>
+                <property name="menu-model">game-menu</property>
+              </object>
+            </child>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwToastOverlay" id="toast_overlay">
+            <property name="child">
+              <object class="GtkBox" id="main_box">
+                <style><class name="game-box"/></style>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

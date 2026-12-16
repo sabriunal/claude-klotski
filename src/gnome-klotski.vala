@@ -19,7 +19,7 @@
 
 using Gtk;
 
-private class Klotski : Gtk.Application
+private class Klotski : Adw.Application
 {
     /* Translators: application name, as used in the window manager, the window title, the about dialog... */
     internal const string PROGRAM_NAME = _("Klotski");
@@ -28,7 +28,7 @@ private class Klotski : Gtk.Application
 
     private const OptionEntry [] option_entries =
     {
-        /* Translators: command-line option description, see 'gnome-klotski --help' */
+        /* Translators: command-line option description, see 'claude-klotski --help' */
         { "version", 'v', OptionFlags.NONE, OptionArg.NONE, null, N_("Print release version and exit"), null },
         {}
     };
@@ -50,16 +50,16 @@ private class Klotski : Gtk.Application
         Intl.textdomain (GETTEXT_PACKAGE);
 
         Environment.set_application_name (PROGRAM_NAME);
-        Environment.set_prgname ("org.gnome.Klotski");
-        Window.set_default_icon_name ("org.gnome.Klotski");
+        Window.set_default_icon_name (APP_ID);
 
-        Klotski app = new Klotski ();
-        return app.run (args);
+        return new Klotski ().run (args);
     }
 
     private Klotski ()
     {
-        Object (application_id: "org.gnome.Klotski", flags: ApplicationFlags.FLAGS_NONE);
+        Object (application_id: APP_ID,
+                flags: ApplicationFlags.DEFAULT_FLAGS,
+                resource_base_path: RESOURCE_PATH);
 
         add_main_option_entries (option_entries);
     }
@@ -69,7 +69,7 @@ private class Klotski : Gtk.Application
         if (options.contains ("version"))
         {
             /* NOTE: Is not translated so can be easily parsed */
-            stdout.printf ("%1$s %2$s\n", "gnome-klotski", VERSION);
+            stdout.printf ("%1$s %2$s\n", "claude-klotski", VERSION);
             return Posix.EXIT_SUCCESS;
         }
         return -1;
@@ -81,37 +81,26 @@ private class Klotski : Gtk.Application
 
         add_action_entries (action_entries, this);
 
-        set_accels_for_action ("win.prev-puzzle",   {"Up"});        // TODO
-        set_accels_for_action ("win.next-puzzle",   {"Down"});      // TODO a weird behaviour exists when you first change puzzle pack, then go to
-        set_accels_for_action ("win.prev-pack",     {"Page_Up"});   // TODO the first/last one, click on a puzzle, and immediately hit Up or Down arrows.
-        set_accels_for_action ("win.next-pack",     {"Page_Down"}); // TODO that makes these keybindings sometimes act strangely, but they’re good.
-
-        set_accels_for_action ("win.start-game",    { "<Shift><Primary>n",
-                                                      "<Shift><Primary>r"   }); // TODO just <Primary>n/r?
-
-        set_accels_for_action ("win.show-scores",   {        "<Primary>s",      // TODO that's a weird shortcut
-                                                      "<Shift><Primary>s"   });
-     // set_accels_for_action ("win.help",          {                 "F1"  }); // TODO fix dance with
-     // set_accels_for_action ("win.about",         {          "<Shift>F1"  }); // the shortcuts dialog
-        set_accels_for_action ("app.quit",          {        "<Primary>q",
-                                                      "<Shift><Primary>q"   });
+        set_accels_for_action ("win.change-puzzle",     {        "<Control>n"   });
+        set_accels_for_action ("win.start-game",        { "<Shift><Control>n",
+                                                          "<Shift><Control>r"   });
+        set_accels_for_action ("win.show-scores",       {        "<Control>s",
+                                                          "<Shift><Control>s"   });
+        set_accels_for_action ("win.toggle-game-menu",  {        "<Control>F10" });
+        set_accels_for_action ("win.help",              {                 "F1"  });
+        set_accels_for_action ("win.about",             {          "<Shift>F1"  });
+        set_accels_for_action ("app.quit",              {        "<Control>q",
+                                                          "<Shift><Control>q"   });
     }
 
     protected override void activate ()
     {
-        if (get_active_window () == null) {
-            window = new KlotskiWindow ();
+        if (get_active_window () == null)
+        {
+            window = new KlotskiWindow (this);
             add_window (window);
         }
 
         window.present ();
-    }
-
-    protected override void shutdown ()
-    {
-        if (get_active_window () != null)
-            window.destroy ();
-
-        base.shutdown ();
     }
 }

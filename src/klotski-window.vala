@@ -17,10 +17,11 @@
    with GNOME Klotski.  If not, see <https://www.gnu.org/licenses/>.
 */
 
+
 using Gtk;
 
-[GtkTemplate (ui = "/org/gnome/Klotski/ui/klotski.ui")]
-private class KlotskiWindow : ApplicationWindow
+[GtkTemplate (ui = "/io/github/sabriunal/claude-klotski/ui/klotski-window.ui")]
+private class KlotskiWindow : Adw.ApplicationWindow
 {
     /* Puzzle Info */
     private struct LevelInfo
@@ -32,32 +33,29 @@ private class KlotskiWindow : ApplicationWindow
         string  data;
     }
 
+    private const uint8 N_PACKS = 3;
+    private const string [] PACK_NAMES = { "huarong", "challenge", "skill" };
+
     /* Settings */
     private GLib.Settings settings;
-
-    private int window_width = 0;
-    private int window_height = 0;
-    private bool window_is_fullscreen = false;
-    private bool window_is_maximized = false;
-    private bool window_is_tiled = false;
 
     private const string KEY_LEVEL = "level";
 
     /* Widgets */
-    [GtkChild] private unowned HeaderBar headerbar;
-    [GtkChild] private unowned Stack stack_packs;
-    [GtkChild] private unowned Stack stack_puzzles;
-    [GtkChild] private unowned Popover puzzles_popover;
-    [GtkChild] private unowned MenuButton game_menubutton;
-    [GtkChild] private unowned MenuButton main_menubutton;
+    [GtkChild] private unowned Adw.WindowTitle  window_title;
+    [GtkChild] private unowned Adw.ToastOverlay toast_overlay;
+    [GtkChild] private unowned Stack            stack_packs;
+    [GtkChild] private unowned Stack            stack_puzzles;
+    [GtkChild] private unowned Popover          puzzles_popover;
+    [GtkChild] private unowned MenuButton       puzzles_menubutton;
+    [GtkChild] private unowned MenuButton       game_menubutton;
+    [GtkChild] private unowned Box              main_box;
+
+    [GtkChild] private unowned ListBox          listbox_huarong;
+    [GtkChild] private unowned ListBox          listbox_challenge;
+    [GtkChild] private unowned ListBox          listbox_skill;
+
     private PuzzleView view;
-
-    [GtkChild] private unowned TreeView treeview_huarong;
-    [GtkChild] private unowned TreeView treeview_challenge;
-    [GtkChild] private unowned TreeView treeview_skill;
-
-    [GtkChild] private unowned Grid main_grid;
-    [GtkChild] private unowned Button unfullscreen_button;
 
     /* Actions, to disable or enable */
     private SimpleAction prev_pack;
@@ -65,26 +63,28 @@ private class KlotskiWindow : ApplicationWindow
     private SimpleAction prev_puzzle;
     private SimpleAction next_puzzle;
     private SimpleAction start_game;
+    private SimpleAction toggle_game_menu;
 
     /* The game being played */
     private bool puzzle_init_done = false;
     private Puzzle puzzle;
+    private bool completed_notified = false;
 
     private int current_pack = -1;
     private int current_level = -1;
 
     private Games.Scores.Context scores_context;
 
+    /* One row per level, in the list box of its pack */
+    private ListBoxRow [] puzzles_rows;
+    private Image [] solved_images;
+    private bool updating_selection = false;
+
     /* The "puzzle name" remarks provide context for translation. Add new
      * puzzles at the end, or you'll mess up saved scores.
      */
-    private Gtk.ListStore liststore_huarong;
-    private Gtk.ListStore liststore_challenge;
-    private Gtk.ListStore liststore_skill;
-    private TreeIter [] puzzles_items;
-
     private static Gee.List<Games.Scores.Category> score_categories;
-    /* Warning: reordering these will screw up import of old scores. */
+    /* Warning: reordering these will screw up saved scores and solved states. */
     private const LevelInfo levels [] =
     {
         /* Translators: puzzle name */
@@ -461,16 +461,17 @@ private class KlotskiWindow : ApplicationWindow
 
     private const GLib.ActionEntry win_actions [] =
     {
-        { "show-scores",    show_scores         },
-        { "prev-pack",      prev_pack_cb        },
-        { "next-pack",      next_pack_cb        },
-        { "prev-puzzle",    prev_puzzle_cb      },
-        { "next-puzzle",    next_puzzle_cb      },
-        { "start-game",     start_puzzle_cb     },
-        { "unfullscreen",   unfullscreen        },
+        { "show-scores",        show_scores         },
+        { "change-puzzle",      change_puzzle_cb    },
+        { "prev-pack",          prev_pack_cb        },
+        { "next-pack",          next_pack_cb        },
+        { "prev-puzzle",        prev_puzzle_cb      },
+        { "next-puzzle",        next_puzzle_cb      },
+        { "start-game",         start_puzzle_cb     },
+        { "toggle-game-menu",   toggle_game_menu_cb },
 
-        { "help",           help_cb             },
-        { "about",          about_cb            }
+        { "help",               help_cb             },
+        { "about",              about_cb            }
     };
 
     private static string normalize_map_name (string name)
@@ -486,6 +487,8 @@ private class KlotskiWindow : ApplicationWindow
             score_categories.add (new Games.Scores.Category (normalize_map_name (levels [i].name),
                                                              _(levels [i].name)));
         }
+
+        typeof (PuzzleView).ensure ();
     }
 
     private Games.Scores.Category? category_request (string key)
@@ -498,125 +501,48 @@ private class KlotskiWindow : ApplicationWindow
         return null;
     }
 
-    private void parse_old_score (string line, out Games.Scores.Score? score, out Games.Scores.Category? category)
+    internal KlotskiWindow (Adw.Application application)
     {
-        score = null;
-        category = null;
-
-        string [] tokens = line.split (" ");
-        if (tokens.length != 3)
-            return;
-
-        int64 date = Games.Scores.HistoryFileImporter.parse_date (tokens [0]);
-        if (date == 0)
-            return;
-
-        int level = int.parse (tokens [1]);
-        if (level == 0 && tokens [1] != "0")
-            return;
-        if (level < 0 || level > score_categories.size)
-            return;
-
-        int moves = int.parse (tokens [2]);
-        if (moves <= 0)
-            return;
-
-        score = new Games.Scores.Score (moves, date);
-        category = score_categories [level];
+        Object (application: application);
     }
 
     construct
     {
-        CssProvider css_provider = new CssProvider ();
-        css_provider.load_from_resource ("/org/gnome/Klotski/ui/klotski.css");
-        Gdk.Screen? gdk_screen = Gdk.Screen.get_default ();
-        if (gdk_screen != null) // else..?
-            StyleContext.add_provider_for_screen ((!) gdk_screen, css_provider, STYLE_PROVIDER_PRIORITY_APPLICATION);
-
-        settings = new GLib.Settings ("org.gnome.Klotski");
-        set_default_size (settings.get_int ("window-width"), settings.get_int ("window-height"));
-        if (settings.get_boolean ("window-is-maximized"))
-            maximize ();
-
-        init_keyboard ();
-        manage_high_contrast ();
+        settings = new GLib.Settings (APP_ID);
+        settings.bind ("window-width",        this, "default-width",  SettingsBindFlags.DEFAULT);
+        settings.bind ("window-height",       this, "default-height", SettingsBindFlags.DEFAULT);
+        settings.bind ("window-is-maximized", this, "maximized",      SettingsBindFlags.DEFAULT);
 
         add_action_entries (win_actions, this);
-        lookup_non_nullable_action ("prev-pack",    out prev_pack);
-        lookup_non_nullable_action ("next-pack",    out next_pack);
-        lookup_non_nullable_action ("prev-puzzle",  out prev_puzzle);
-        lookup_non_nullable_action ("next-puzzle",  out next_puzzle);
-        lookup_non_nullable_action ("start-game",   out start_game);
+        lookup_non_nullable_action ("prev-pack",        out prev_pack);
+        lookup_non_nullable_action ("next-pack",        out next_pack);
+        lookup_non_nullable_action ("prev-puzzle",      out prev_puzzle);
+        lookup_non_nullable_action ("next-puzzle",      out next_puzzle);
+        lookup_non_nullable_action ("start-game",       out start_game);
+        lookup_non_nullable_action ("toggle-game-menu", out toggle_game_menu);
 
-        scores_context = new Games.Scores.Context.with_importer_and_icon_name (
-            "gnome-klotski",
+        scores_context = new Games.Scores.Context (
+            APP_ID,
              /* Translators: in the Scores dialog, label indicating for which puzzle the best scores are displayed */
              _("Puzzle"),
              this,
              category_request,
              Games.Scores.Style.POINTS_LESS_IS_BETTER,
-             new Games.Scores.HistoryFileImporter (parse_old_score),
-             "org.gnome.Klotski");
+             APP_ID);
 
-        // name, active, puzzle number (or -1), sensitive=false CSS hack
-        liststore_huarong   = new Gtk.ListStore (4, typeof (string), typeof (bool), typeof (int), typeof (bool));
-        liststore_challenge = new Gtk.ListStore (4, typeof (string), typeof (bool), typeof (int), typeof (bool));
-        liststore_skill     = new Gtk.ListStore (4, typeof (string), typeof (bool), typeof (int), typeof (bool));
-
-        puzzles_items = new TreeIter [levels.length];
-        for (uint8 i = 0; i < levels.length; i++)
-        {
-            switch (levels [i].group)
-            {
-                case 0:
-                    liststore_huarong.append (out puzzles_items [i]);
-                    liststore_huarong.set (puzzles_items [i],
-                                           0, _(levels [i].name),
-                                           1, false,
-                                           2, i,
-                                           3, false);
-                    break;
-                case 1:
-                    liststore_challenge.append (out puzzles_items [i]);
-                    liststore_challenge.set (puzzles_items [i],
-                                             0, _(levels [i].name),
-                                             1, false,
-                                             2, i,
-                                             3, false);
-                    break;
-                case 2:
-                    liststore_skill.append (out puzzles_items [i]);
-                    liststore_skill.set (puzzles_items [i],
-                                         0, _(levels [i].name),
-                                         1, false,
-                                         2, i,
-                                         3, false);
-                    break;
-                default: assert_not_reached ();
-            }
-        }
-
-        treeview_huarong.set_model (liststore_huarong);
-        treeview_challenge.set_model (liststore_challenge);
-        treeview_skill.set_model (liststore_skill);
-
-        treeview_huarong.row_activated.connect (level_huarong_cb);
-        treeview_challenge.row_activated.connect (level_challenge_cb);
-        treeview_skill.row_activated.connect (level_skill_cb);
+        init_puzzles_lists ();
+        init_popover_keyboard ();
 
         view = new PuzzleView ();
-        view.halign = Align.FILL;
-        view.can_focus = true;
-        view.show ();
         view.hexpand = true;
         view.vexpand = true;
-        main_grid.add (view);
+        main_box.append (view);
 
-        load_solved_state ();       // TODO use GSettings, or the history…
+        load_solved_state ();
 
         current_level = settings.get_int (KEY_LEVEL).clamp (0, levels.length - 1);
         puzzles_popover.show.connect (() => update_popover (true));
-        update_popover (true);      // or “Start Over” logically complains
+        update_popover (true);
 
         start_puzzle ();
     }
@@ -629,91 +555,117 @@ private class KlotskiWindow : ApplicationWindow
         action = (SimpleAction) (!) nullable_action;
     }
 
-    /*\
-    * * Window management callbacks
-    \*/
-
-    [GtkCallback]
-    private void on_size_allocate (Allocation allocation)
-    {
-        update_window_state ();
-    }
-
-    [GtkCallback]
-    private bool on_window_state_event (Gdk.EventWindowState event)
-    {
-        if ((event.changed_mask & Gdk.WindowState.MAXIMIZED) != 0)
-            window_is_maximized = (event.new_window_state & Gdk.WindowState.MAXIMIZED) != 0;
-
-        /* fullscreen: saved as maximized */
-        bool window_was_fullscreen = window_is_fullscreen;
-        if ((event.changed_mask & Gdk.WindowState.FULLSCREEN) != 0)
-            window_is_fullscreen = (event.new_window_state & Gdk.WindowState.FULLSCREEN) != 0;
-        if (window_was_fullscreen && !window_is_fullscreen)
-            on_unfullscreen ();
-        else if (!window_was_fullscreen && window_is_fullscreen)
-            on_fullscreen ();
-
-        /* tiled: not saved, but should not change saved window size */
-        Gdk.WindowState tiled_state = Gdk.WindowState.TILED
-                                    | Gdk.WindowState.TOP_TILED
-                                    | Gdk.WindowState.BOTTOM_TILED
-                                    | Gdk.WindowState.LEFT_TILED
-                                    | Gdk.WindowState.RIGHT_TILED;
-        if ((event.changed_mask & tiled_state) != 0)
-            window_is_tiled = (event.new_window_state & tiled_state) != 0;
-
-        return false;
-    }
-    protected void on_fullscreen ()
-    {
-        unfullscreen_button.show ();
-    }
-    protected void on_unfullscreen ()
-    {
-        unfullscreen_button.hide ();
-    }
-
-    [GtkCallback]
-    private void on_destroy ()
+    protected override bool close_request ()
     {
         settings.set_int (KEY_LEVEL, current_level);
-        save_window_state ();
+        return base.close_request ();
     }
 
     /*\
-    * * manage window state
+    * * Puzzles lists
     \*/
 
-    private void update_window_state () // called on size-allocate
+    private ListBox get_listbox (int pack)
     {
-        if (window_is_maximized || window_is_tiled || window_is_fullscreen)
-            return;
-        int? _window_width = null;
-        int? _window_height = null;
-        get_size (out _window_width, out _window_height);
-        if (_window_width == null || _window_height == null)
-            return;
-        window_width = (!) _window_width;
-        window_height = (!) _window_height;
+        switch (pack)
+        {
+            case 0: return listbox_huarong;
+            case 1: return listbox_challenge;
+            case 2: return listbox_skill;
+            default: assert_not_reached ();
+        }
     }
 
-    private void save_window_state ()   // called on destroy
+    private void init_puzzles_lists ()
     {
-        settings.delay ();
-        settings.set_int ("window-width", window_width);
-        settings.set_int ("window-height", window_height);
-        settings.set_boolean ("window-is-maximized", window_is_maximized || window_is_fullscreen);
-        settings.apply ();
+        puzzles_rows = new ListBoxRow [levels.length];
+        solved_images = new Image [levels.length];
+
+        for (uint8 i = 0; i < levels.length; i++)
+        {
+            Box box = new Box (Orientation.HORIZONTAL, 12);
+            Label label = new Label (_(levels [i].name));
+            label.xalign = 0.0f;
+            label.hexpand = true;
+            label.ellipsize = Pango.EllipsizeMode.END;
+            box.append (label);
+
+            Image image = new Image.from_icon_name ("object-select-symbolic");
+            image.add_css_class ("solved");
+            image.visible = false;
+            /* Translators: accessible description of the mark shown next to a solved puzzle, in the Change Puzzle popover */
+            image.update_property (Gtk.AccessibleProperty.LABEL, _("Solved"), -1);
+            box.append (image);
+
+            ListBoxRow row = new ListBoxRow ();
+            row.child = box;
+            row.set_data<int> ("level", i);
+
+            get_listbox (levels [i].group).append (row);
+            puzzles_rows [i] = row;
+            solved_images [i] = image;
+        }
+
+        for (uint8 pack = 0; pack < N_PACKS; pack++)
+        {
+            ListBox listbox = get_listbox (pack);
+            listbox.selection_mode = SelectionMode.SINGLE;
+            listbox.activate_on_single_click = true;
+            listbox.row_activated.connect (level_cb);
+        }
+    }
+
+    private void level_cb (ListBox listbox, ListBoxRow row)
+    {
+        if (updating_selection)
+            return;
+        int requested_level = row.get_data<int> ("level");
+        if (requested_level < 0 || requested_level >= levels.length)
+            return;
+
+        current_level = requested_level;
+        update_buttons_state ();
+        start_puzzle ();
+        puzzles_popover.popdown ();
+    }
+
+    private void init_popover_keyboard ()
+    {
+        /* Up and Down change the puzzle, Page Up and Page Down the pack; only in the popover */
+        ShortcutController controller = new ShortcutController ();
+        controller.propagation_phase = PropagationPhase.CAPTURE;
+        controller.add_shortcut (new Shortcut (ShortcutTrigger.parse_string ("Up"),        new NamedAction ("win.prev-puzzle")));
+        controller.add_shortcut (new Shortcut (ShortcutTrigger.parse_string ("Down"),      new NamedAction ("win.next-puzzle")));
+        controller.add_shortcut (new Shortcut (ShortcutTrigger.parse_string ("Page_Up"),   new NamedAction ("win.prev-pack")));
+        controller.add_shortcut (new Shortcut (ShortcutTrigger.parse_string ("Page_Down"), new NamedAction ("win.next-pack")));
+        puzzles_popover.add_controller (controller);
     }
 
     /*\
     * * Popover’s buttons callbacks
     \*/
 
+    private void change_puzzle_cb ()
+    {
+        if (puzzles_popover.visible)
+            puzzles_popover.popdown ();
+        else
+            puzzles_menubutton.popup ();
+    }
+
+    private void toggle_game_menu_cb ()
+    {
+        if (!game_menubutton.sensitive)
+            return;
+        if (game_menubutton.active)
+            game_menubutton.popdown ();
+        else
+            game_menubutton.popup ();
+    }
+
     private void prev_pack_cb ()
     {
-        if (!puzzles_popover.visible)
+        if (!puzzles_popover.visible || current_pack <= 0)
             return;
         current_pack--;
         update_popover (false);
@@ -721,7 +673,7 @@ private class KlotskiWindow : ApplicationWindow
 
     private void next_pack_cb ()
     {
-        if (!puzzles_popover.visible)
+        if (!puzzles_popover.visible || current_pack >= N_PACKS - 1)
             return;
         current_pack++;
         update_popover (false);
@@ -732,7 +684,11 @@ private class KlotskiWindow : ApplicationWindow
         if (!puzzles_popover.visible)
             return;
         if (levels [current_level].group == current_pack)
+        {
+            if (current_level <= 0)
+                return;
             current_level--;
+        }
         else
         {
             int tmp_level;
@@ -750,7 +706,11 @@ private class KlotskiWindow : ApplicationWindow
         if (!puzzles_popover.visible)
             return;
         if (levels [current_level].group == current_pack)
+        {
+            if (current_level >= levels.length - 1)
+                return;
             current_level++;
+        }
         else
         {
             int tmp_level;
@@ -765,17 +725,8 @@ private class KlotskiWindow : ApplicationWindow
 
     private void start_puzzle_cb ()
     {
-        TreeView tree = ((TreeView) (((ScrolledWindow) (stack_puzzles.get_children ().nth_data (current_pack))).get_child ()));
-        TreeModel? model = tree.get_model ();
-        if (model == null)
-            assert_not_reached ();
-        TreeIter iter;
-
-        if (tree.get_selection ().get_selected (out model, out iter))
-            start_puzzle_from_iter ((Gtk.ListStore) model, iter);
-        else
-            start_puzzle ();
-        puzzles_popover.hide ();
+        start_puzzle ();
+        puzzles_popover.popdown ();
     }
 
     /*\
@@ -784,96 +735,61 @@ private class KlotskiWindow : ApplicationWindow
 
     private void update_popover (bool make_current)
     {
-        int current_level_pack;
-        TreeIter iter = puzzles_items [current_level];
-        if (liststore_huarong.iter_is_valid (iter))          // "slow"
-            current_level_pack = 0;
-        else if (liststore_challenge.iter_is_valid (iter))   // same here
-            current_level_pack = 1;
-        else
-            current_level_pack = 2;
+        int current_level_pack = levels [current_level].group;
 
         if (make_current)
             current_pack = current_level_pack;
 
         /* select or not a level */
-        TreeSelection selection = ((TreeView) (((ScrolledWindow) (stack_puzzles.get_children ().nth_data (current_pack))).get_child ())).get_selection ();
+        updating_selection = true;
+        for (uint8 pack = 0; pack < N_PACKS; pack++)
+            get_listbox (pack).unselect_all ();
         if (current_pack == current_level_pack)
-            selection.select_iter (iter);
-        else
-            selection.unselect_all ();
+        {
+            ListBoxRow row = puzzles_rows [current_level];
+            get_listbox (current_pack).select_row (row);
+            if (puzzles_popover.visible)
+                row.grab_focus ();
+        }
+        updating_selection = false;
 
         update_buttons_state ();
 
         /* update stacks */
-        stack_packs.set_visible_child (stack_packs.get_children ().nth_data (current_pack));
-        stack_puzzles.set_visible_child (stack_puzzles.get_children ().nth_data (current_pack));
+        stack_packs.visible_child_name = PACK_NAMES [current_pack];
+        stack_puzzles.visible_child_name = PACK_NAMES [current_pack];
     }
 
     private void update_buttons_state ()
     {
         prev_pack.set_enabled (current_pack > 0);
-        next_pack.set_enabled (current_pack < 2);
+        next_pack.set_enabled (current_pack < N_PACKS - 1);
 
         prev_puzzle.set_enabled (current_level > 0);
         next_puzzle.set_enabled (current_level < levels.length - 1);
     }
 
     /*\
-    * * Selecting puzzle by the treeview
-    \*/
-
-    private void level_huarong_cb (TreePath path, TreeViewColumn column)
-    {
-        level_cb (liststore_huarong, path, column);
-    }
-    private void level_challenge_cb (TreePath path, TreeViewColumn column)
-    {
-        level_cb (liststore_challenge, path, column);
-    }
-    private void level_skill_cb (TreePath path, TreeViewColumn column)
-    {
-        level_cb (liststore_skill, path, column);
-    }
-    private void level_cb (Gtk.ListStore liststore, TreePath path, TreeViewColumn column)
-    {
-        TreeIter iter;
-
-        liststore.get_iter (out iter, path);
-        start_puzzle_from_iter (liststore, iter);
-    }
-
-    /*\
     * * Creating and starting game
     \*/
 
-    private void start_puzzle_from_iter (Gtk.ListStore model, TreeIter iter)
-    {
-        Value val;
-        model.get_value (iter, 2, out val);
-
-        int requested_level = (int) val;
-        if (requested_level < 0)
-            return;
-
-        current_level = requested_level;
-        update_buttons_state ();
-        start_puzzle ();
-    }
-
     private void start_puzzle ()
     {
-        headerbar.set_title (_(levels [current_level].name));
+        window_title.title = _(levels [current_level].name);
+        window_title.subtitle = "";
         if (puzzle_init_done)
-            SignalHandler.disconnect_by_func (puzzle, null, this);
+            SignalHandler.disconnect_by_func (puzzle, (void*) puzzle_moved_cb, this);
         puzzle = new Puzzle (levels [current_level].width, levels [current_level].height, levels [current_level].data);
         puzzle_init_done = true;
-        puzzle.moved.connect (puzzle_moved_cb);     // TODO disconnect previous puzzle?
+        completed_notified = false;
+        puzzle.moved.connect (puzzle_moved_cb);
         view.puzzle = puzzle;
+        settings.set_int (KEY_LEVEL, current_level);
 
         update_moves_label ();
-        game_menubutton.active = false;
+        game_menubutton.popdown ();
         start_game.set_enabled (false);
+        toggle_game_menu.set_enabled (false);
         game_menubutton.sensitive = false;
     }
 
@@ -885,13 +801,18 @@ private class KlotskiWindow : ApplicationWindow
     private void update_moves_label ()
     {
         start_game.set_enabled (true);
+        toggle_game_menu.set_enabled (true);
         game_menubutton.sensitive = true;
-        /* Translators: headerbar subtitle; the %d is replaced by the number of moves already done in the current game */
         game_menubutton.set_label (puzzle.moves.to_string ());
-        if (puzzle.game_over ())
+        if (puzzle.game_over () && !completed_notified)
         {
+            completed_notified = true;
             /* Translators: headerbar title, when the puzzle is solved */
-            headerbar.set_title (_("Level completed."));    // FIXME remove the dot
+            string completed = _("Level completed.");
+            window_title.subtitle = completed;
+            Adw.Toast toast = new Adw.Toast (completed);
+            toast.priority = Adw.ToastPriority.HIGH;
+            toast_overlay.add_toast (toast);
             game_score ();
         }
     }
@@ -900,12 +821,17 @@ private class KlotskiWindow : ApplicationWindow
     * * Scores
     \*/
 
+    private static string get_levels_filename ()
+    {
+        return Path.build_filename (Environment.get_user_data_dir (), "claude-klotski", "levels");
+    }
+
     private void game_score ()
     {
         /* Level is complete */
         string key = get_level_key (current_level);
         KeyFile keyfile = new KeyFile ();
-        string filename = Path.build_filename (Environment.get_user_data_dir (), "gnome-klotski", "levels");  // filename:~/.local/share/gnome-klotski/levels
+        string filename = get_levels_filename ();
 
         try
         {
@@ -919,13 +845,15 @@ private class KlotskiWindow : ApplicationWindow
 
         try
         {
+            DirUtils.create_with_parents (Path.get_dirname (filename), 0755);
             FileUtils.set_contents (filename, keyfile.to_data ());
         }
         catch (Error e)
         {
+            warning ("Failed to save solved state: %s", e.message);
         }
 
-        puzzle_solved (puzzles_items [current_level], true);
+        puzzle_solved (current_level, true);
 
         scores_context.add_score.begin (puzzle.moves,
                                         score_categories [current_level],
@@ -944,7 +872,7 @@ private class KlotskiWindow : ApplicationWindow
 
     private void show_scores ()
     {
-        scores_context.run_dialog ();
+        scores_context.present_dialog ();
     }
 
     private string get_level_key (int level_number)
@@ -972,10 +900,9 @@ private class KlotskiWindow : ApplicationWindow
     private void load_solved_state ()
     {
         KeyFile keyfile = new KeyFile ();
-        string filename = Path.build_filename (Environment.get_user_data_dir (), "gnome-klotski", "levels");
         try
         {
-            keyfile.load_from_file (filename, KeyFileFlags.NONE);
+            keyfile.load_from_file (get_levels_filename (), KeyFileFlags.NONE);
         }
         catch (Error e)
         {
@@ -993,168 +920,67 @@ private class KlotskiWindow : ApplicationWindow
             {
             }
 
-            puzzle_solved (puzzles_items [i], is_solved);
+            puzzle_solved (i, is_solved);
         }
     }
 
-    private void puzzle_solved (TreeIter iter, bool solved)
+    private void puzzle_solved (int level, bool solved)
     {
-        if (liststore_huarong.iter_is_valid (iter))          // "slow"
-            liststore_huarong.set (iter, 1, solved);
-        else if (liststore_challenge.iter_is_valid (iter))   // same here
-            liststore_challenge.set (iter, 1, solved);
-        else
-            liststore_skill.set (iter, 1, solved);
-    }
-
-    /*\
-    * * manage high-constrast
-    \*/
-
-    private StyleContext window_style_context;
-
-    private inline void manage_high_contrast ()
-    {
-        Gtk.Settings? nullable_gtk_settings = Gtk.Settings.get_default ();
-        if (nullable_gtk_settings == null)
-            return;
-
-        window_style_context = get_style_context ();
-
-        Gtk.Settings gtk_settings = (!) nullable_gtk_settings;
-        gtk_settings.notify ["gtk-theme-name"].connect (update_highcontrast_state);
-        _update_highcontrast_state (gtk_settings.gtk_theme_name);
-    }
-
-    private void update_highcontrast_state (Object gtk_settings, ParamSpec unused)
-    {
-        _update_highcontrast_state (((Gtk.Settings) gtk_settings).gtk_theme_name);
-    }
-
-    private bool highcontrast_state = false;
-    private void _update_highcontrast_state (string theme_name)
-    {
-        bool highcontrast_new_state = "HighContrast" in theme_name;
-        if (highcontrast_new_state == highcontrast_state)
-            return;
-        highcontrast_state = highcontrast_new_state;
-
-        if (highcontrast_new_state)
-            window_style_context.add_class ("hc-theme");
-        else
-            window_style_context.remove_class ("hc-theme");
-    }
-
-    /*\
-    * * keyboard shortcuts
-    \*/
-
-    private EventControllerKey key_controller;          // for keeping in memory
-
-    private inline void init_keyboard ()
-    {
-        key_controller = new EventControllerKey (this);
-        key_controller.propagation_phase = PropagationPhase.CAPTURE;
-        key_controller.key_pressed.connect (on_key_pressed);
-    }
-
-    private inline bool on_key_pressed (EventControllerKey _key_controller, uint keyval, uint keycode, Gdk.ModifierType state)
-    {
-        string name = (!) (Gdk.keyval_name (keyval) ?? "");
-
-        if (name == "F1")   // Gtk handles badly having F1 or Shift-F1 as action shortcut while using Ctrl-F1 automatically
-        {
-            if ((state & Gdk.ModifierType.CONTROL_MASK) != 0)
-                return false;   // help overlay
-            if ((state & Gdk.ModifierType.SHIFT_MASK) == 0)
-            {
-                help_cb ();
-                return true;
-            }
-            else
-            {
-                about_cb ();
-                return true;
-            }
-         // return false;
-        }
-        if (name == "F10")  // Gtk handles badly having F10 and Ctrl-F10 as actions shortcuts
-        {
-            if (state == 0)
-            {
-                main_menubutton.active = !main_menubutton.active;
-                return true;
-            }
-            if (game_menubutton.sensitive
-             && (state & Gdk.ModifierType.CONTROL_MASK) != 0)
-            {
-                game_menubutton.active = !game_menubutton.active;
-                return true;
-            }
-            return false;
-        }
-        return false;
+        solved_images [level].visible = solved;
     }
 
     /*\
     * * help and about
     \*/
 
-    private inline void help_cb ()
+    private void help_cb ()
     {
-        try
-        {
-            show_uri_on_window (this, "help:gnome-klotski", get_current_event_time ());
-        }
-        catch (Error e)
-        {
-            warning ("Failed to show help: %s", e.message);
-        }
+        UriLauncher launcher = new UriLauncher ("help:claude-klotski");
+        launcher.launch.begin (this, null, (obj, res) => {
+                try
+                {
+                    launcher.launch.end (res);
+                }
+                catch (Error e)
+                {
+                    warning ("Failed to show help: %s", e.message);
+                }
+            });
     }
 
-    private inline void about_cb ()
+    private void about_cb ()
     {
-        string [] authors = {
+        Adw.AboutDialog about = new Adw.AboutDialog ();
+        about.application_name = Klotski.PROGRAM_NAME;
+        about.application_icon = APP_ID;
+        about.developer_name = "Sabri Ünal";
+        about.version = VERSION;
+        /* Translators: small description of the game, seen in the About dialog */
+        about.comments = _("Sliding block puzzles");
+        about.developers = {
         /* Translators: text crediting an author, in the about dialog */
             _("Lars Rydlinge (original author)"),
-
-
         /* Translators: text crediting an author, in the about dialog */
             _("Robert Ancell (port to vala)"),
-
-
         /* Translators: text crediting an author, in the about dialog */
-            _("John Cheetham (port to vala)")
+            _("John Cheetham (port to vala)"),
+            "Sabri Ünal"
         };
-
         /* Translators: text crediting a documenter, in the about dialog */
-        string [] documenters = { _("Andrew Sobala") };
-
-        show_about_dialog (this,
-                           /* Translators: name of the program, seen in the About dialog */
-                           "program-name", Klotski.PROGRAM_NAME,
-
-                           "version", VERSION,
-                           /* Translators: small description of the game, seen in the About dialog */
-                           "comments", _("Sliding block puzzles"),
-
-                           "copyright",
-                             /* Translators: text crediting a maintainer, seen in the About dialog */
-                             _("Copyright \xc2\xa9 1999-2008 – Lars Rydlinge") + "\n"+
-
-
-                             /* Translators: text crediting a maintainer, seen in the About dialog; the %u are replaced with the years of start and end */
-                             _("Copyright \xc2\xa9 %u-%u – Michael Catanzaro").printf (2014, 2016) + "\n"+
-
-
-                             /* Translators: text crediting a maintainer, seen in the About dialog; the %u are replaced with the years of start and end */
-                             _("Copyright \xc2\xa9 %u-%u – Arnaud Bonatti").printf (2015, 2020),
-                           "license-type", License.GPL_3_0, // means "GNU General Public License, version 3.0 or later"
-                           "authors", authors,
-                           "documenters", documenters,
-                           "logo-icon-name", "org.gnome.Klotski",
-                           /* Translators: about dialog text; this string should be replaced by a text crediting yourselves and your translation team, or should be left empty. Do not translate literally! */
-                           "translator-credits", _("translator-credits"),
-                           "website", "https://gitlab.gnome.org/GNOME/gnome-klotski");
+        about.documenters = { _("Andrew Sobala") };
+        about.copyright =
+            /* Translators: text crediting a maintainer, seen in the About dialog */
+            _("Copyright \xc2\xa9 1999-2008 – Lars Rydlinge") + "\n" +
+            /* Translators: text crediting a maintainer, seen in the About dialog; the %u are replaced with the years of start and end */
+            _("Copyright \xc2\xa9 %u-%u – Michael Catanzaro").printf (2014, 2016) + "\n" +
+            /* Translators: text crediting a maintainer, seen in the About dialog; the %u are replaced with the years of start and end */
+            _("Copyright \xc2\xa9 %u-%u – Arnaud Bonatti").printf (2015, 2020) + "\n" +
+            "Copyright © 2026 Sabri Ünal";
+        /* Translators: about dialog text; this string should be replaced by a text crediting yourselves and your translation team, or should be left empty. Do not translate literally! */
+        about.translator_credits = _("translator-credits");
+        about.license_type = License.GPL_3_0;
+        about.website = "https://github.com/sabriunal/claude-klotski";
+        about.issue_url = "https://github.com/sabriunal/claude-klotski/issues";
+        about.present (this);
     }
 }

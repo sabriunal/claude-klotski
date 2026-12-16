@@ -1,3 +1,21 @@
+49.0 – December 16, 2026
+========================
+
+Unofficial GTK 4 port, with a new application ID
+(io.github.sabriunal.claude-klotski).
+
+- Port to GTK 4 and libadwaita: AdwApplicationWindow with a header bar,
+  window title showing the puzzle and its completion, toasts, About and
+  Shortcuts dialogs
+- Change Puzzle popover built with list boxes; solved puzzles are marked
+  with a check; Up, Down, Page Up and Page Down work inside it
+- The Change Puzzle button only shows its icon on narrow windows
+- Render the board with GtkSnapshot; play with a drag gesture, which also
+  works on touchscreens; fast drags no longer skip cells; grab cursors
+- Scores use the GTK 4 libgnome-games-support, bundled as a subproject
+- Window size is saved through GSettings bindings
+- New scalable and symbolic application icons
+
 3.38.2 – November 22, 2020
 ============================
 

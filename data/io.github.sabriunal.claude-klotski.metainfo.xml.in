@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2013 Michael Catanzaro -->
+<component type="desktop-application">
+  <id>io.github.sabriunal.claude-klotski</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>GPL-3.0-or-later</project_license>
+  <name>Klotski</name>
+  <summary>Slide blocks to solve the puzzle</summary>
+  <description>
+    <p>
+      GNOME Klotski is a set of block sliding puzzles. The objective is to move the
+      patterned block to the area bordered by green markers. To do so, you’ll need
+      to slide other blocks out of the way. Complete each puzzle in as few moves as
+      possible!
+    </p>
+    <p>
+      GNOME Klotski comes with nearly thirty different puzzle layouts of varying
+      difficulty. Some of the layouts are similar and only the size of one or more
+      blocks differ. Other layouts have more variety.
+    </p>
+    <p>This is an unofficial GTK 4 and libadwaita port of GNOME Klotski.</p>
+  </description>
+  <launchable type="desktop-id">io.github.sabriunal.claude-klotski.desktop</launchable>
+  <url type="homepage">https://github.com/sabriunal/claude-klotski</url>
+  <url type="bugtracker">https://github.com/sabriunal/claude-klotski/issues</url>
+  <url type="vcs-browser">https://github.com/sabriunal/claude-klotski</url>
+  <developer id="io.github.sabriunal">
+    <name translate="no">Sabri Ünal</name>
+  </developer>
+  <branding>
+    <color type="primary" scheme_preference="light">#99c1f1</color>
+    <color type="primary" scheme_preference="dark">#1a5fb4</color>
+  </branding>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <supports>
+    <control>keyboard</control>
+    <control>pointing</control>
+    <control>touch</control>
+  </supports>
+  <translation type="gettext">claude-klotski</translation>
+  <content_rating type="oars-1.1" />
+  <releases>
+    <!-- should be kept in versioning inverted order -->
+    <release version="49.0" date="2026-12-16" type="stable">
+      <description>
+        <p>Port to GTK 4 and libadwaita:</p>
+        <ul>
+          <li>Header bar, puzzle chooser, About and Shortcuts dialogs built with libadwaita</li>
+          <li>The board is rendered with GTK 4 and follows the light and dark styles</li>
+          <li>New application icon</li>
+        </ul>
+      </description>
+    </release>
+    <release version="3.38.2" date="2020-11-22" type="stable" urgency="medium"/>
+    <release version="3.37.91" date="2020-08-28" type="development" urgency="low"/>
+  </releases>
+</component>
