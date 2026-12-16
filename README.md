@@ -4,6 +4,8 @@
 
 > This is 100% (Claude Code) port of GNOME Klotski. Not intended to be published on any software store.
 
+![Screenshot](https://raw.githubusercontent.com/sabriunal/claude-klotski/1f3edd9a254673858d6f3a59e9a3aaa38b2d5516/data/screenshot.png)
+
 ---
 
 An unofficial GTK 4 and libadwaita port of GNOME Klotski, a set of block
