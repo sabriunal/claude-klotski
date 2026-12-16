@@ -2,7 +2,6 @@
 <gresources>
   <gresource prefix="/io/github/sabriunal/claude-klotski">
     <file preprocess="xml-stripblanks">assets.svg</file>
-    <file preprocess="xml-stripblanks">ui/help-dialog.ui</file>
     <file preprocess="xml-stripblanks">ui/klotski-window.ui</file>
     <file preprocess="xml-stripblanks" alias="shortcuts-dialog.ui">ui/shortcuts-dialog.ui</file>
     <file>style.css</file>

@@ -3,7 +3,6 @@
 data/io.github.sabriunal.claude-klotski.desktop.in
 data/io.github.sabriunal.claude-klotski.gschema.xml
 data/io.github.sabriunal.claude-klotski.metainfo.xml.in
-data/ui/help-dialog.ui
 data/ui/klotski-window.ui
 data/ui/shortcuts-dialog.ui
 src/gnome-klotski.vala

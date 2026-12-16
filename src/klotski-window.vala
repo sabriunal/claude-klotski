@@ -936,10 +936,23 @@ private class KlotskiWindow : Adw.ApplicationWindow
 
     private void help_cb ()
     {
-        /* the help: URI only opens with Yelp, which cannot see the help of a Flatpak from other desktops; show it in the window */
-        Builder builder = new Builder.from_resource ("/io/github/sabriunal/claude-klotski/ui/help-dialog.ui");
-        Adw.Dialog dialog = (Adw.Dialog) builder.get_object ("help_dialog");
-        dialog.present (this);
+        /* The help: URI is handled by the desktop, out of the Flatpak sandbox: other desktops than GNOME
+         * (KDE for example) do not open it, and even Yelp cannot see the help installed in the sandbox.
+         * The GNOME runtime ships Yelp, so start it from inside, where the help is installed. */
+        string? yelp = Environment.find_program_in_path ("yelp");
+        if (yelp == null)
+        {
+            warning ("Failed to show help: Yelp is not installed");
+            return;
+        }
+        try
+        {
+            new Subprocess.newv ({ (!) yelp, "help:claude-klotski" }, SubprocessFlags.NONE);
+        }
+        catch (Error e)
+        {
+            warning ("Failed to show help: %s", e.message);
+        }
     }
 
     private void about_cb ()

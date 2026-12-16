@@ -5,7 +5,7 @@ project('claude-klotski', 'vala', 'c',
 project_id = 'io.github.sabriunal.claude-klotski'
 resource_path = '/io/github/sabriunal/claude-klotski'
 
-# used to compile resources
+# used to install help and to compile resources
 gnome = import('gnome')
 # used for internationalization
 i18n = import('i18n')
@@ -49,6 +49,7 @@ configure_file(output: 'config.h', configuration: conf)
 config_h_dir = include_directories('.')
 
 subdir('data')
+subdir('help')
 subdir('po')
 subdir('src')
 
